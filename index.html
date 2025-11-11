@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Виртуальный Музей Моды</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            padding: 20px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        #scene-container {
+            width: 100%;
+            max-width: 800px;
+            height: 500px;
+            margin: 20px auto;
+            border: 3px solid white;
+            border-radius: 15px;
+            position: relative;
+            background: black;
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 20px;
+            color: white;
+        }
+
+        #clothing-panel {
+            background: rgba(255,255,255,0.1);
+            padding: 20px;
+            margin: 20px auto;
+            max-width: 800px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .clothing-items {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .item-btn {
+            padding: 10px 15px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .item-btn:hover {
+            background: #45a049;
+        }
+
+        #assistant {
+            text-align: center;
+            margin: 20px;
+        }
+
+        #voice-btn {
+            padding: 15px 30px;
+            font-size: 18px;
+            background: #ff6b6b;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.3s;
+        }
+
+        #voice-btn:hover {
+            transform: scale(1.05);
+        }
+
+        #assistant-text {
+            margin-top: 15px;
+            padding: 15px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            min-height: 60px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Заголовок -->
+    <header>
+        <h1>🎭 Виртуальный Музей Моды</h1>
+    </header>
+
+    <!-- Основной контент -->
+    <main>
+        <!-- 3D сцена -->
+        <div id="scene-container">
+            <div id="loading">Загрузка 3D модели...</div>
+        </div>
+
+        <!-- Панель выбора одежды -->
+        <div id="clothing-panel">
+            <h3>Коллекция одежды:</h3>
+            <div class="clothing-items">
+                <button class="item-btn" data-model="models/dress_18th_century.glb">Платье XVIII век</button>
+                <button class="item-btn" data-model="models/victorian_hat.glb">Шляпа Викторианская</button>
+                <button class="item-btn" data-model="models/renaissance_cloak.glb">Плащ Ренессанс</button>
+            </div>
+        </div>
+
+        <!-- Голосовой помощник -->
+        <div id="assistant">
+            <button id="voice-btn">🎤 Спросить о наряде</button>
+            <div id="assistant-text">Нажмите на предмет одежды чтобы узнать о нем!</div>
+        </div>
+    </main>
+
+    <!-- Подключаем Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    
+    <!-- Наш код -->
+    <script>
+        // Основной класс для управления 3D сценой
+        class FashionMuseum {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.currentModel = null;
+                this.isRotating = false;
+                
+                this.init();
+            }
+
+            // Инициализация Three.js сцены
+            init() {
+                // 1. Создаем сцену
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color(0x222222);
+
+                // 2. Создаем камеру
+                const container = document.getElementById('scene-container');
+                this.camera = new THREE.PerspectiveCamera(
+                    45, 
+                    container.clientWidth / container.clientHeight, 
+                    0.1, 
+                    1000
+                );
+                this.camera.position.z = 5;
+
+                // 3. Создаем рендерер
+                this.renderer = new THREE.WebGLRenderer({ antialias: true });
+                this.renderer.setSize(container.clientWidth, container.clientHeight);
+                container.appendChild(this.renderer.domElement);
+
+                // 4. Добавляем освещение
+                this.addLighting();
+
+                // 5. Загружаем базовый манекен
+                this.loadMannequin();
+
+                // 6. Настраиваем обработчики событий
+                this.setupEventListeners();
+
+                // 7. Запускаем анимацию
+                this.animate();
+            }
+
+            // Добавляем освещение
+            addLighting() {
+                const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+                this.scene.add(ambientLight);
+
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                directionalLight.position.set(10, 10, 5);
+                this.scene.add(directionalLight);
+            }
+
+            // Загружаем базовый манекен
+            loadMannequin() {
+                // Простой куб вместо манекена (для теста)
+                const geometry = new THREE.BoxGeometry(1, 2, 1);
+                const material = new THREE.MeshPhongMaterial({ color: 0x888888 });
+                const mannequin = new THREE.Mesh(geometry, material);
+                this.scene.add(mannequin);
+                
+                this.currentModel = mannequin;
+            }
+
+            // Загружаем одежду
+            loadClothing(modelPath) {
+                // Для теста создаем простые 3D объекты вместо загрузки файлов
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('assistant-text').innerHTML = 'Загрузка...';
+
+                // Имитируем загрузку
+                setTimeout(() => {
+                    document.getElementById('loading').style.display = 'none';
+                    
+                    // Создаем тестовый 3D объект вместо загрузки GLB
+                    this.createTestClothing(modelPath);
+                    
+                    this.tellAboutClothing(modelPath);
+                }, 1000);
+            }
+
+            // Создаем тестовую одежду (временно)
+            createTestClothing(modelPath) {
+                // Удаляем предыдущую одежду
+                this.scene.children.forEach((child, index) => {
+                    if (child.userData && child.userData.isClothing) {
+                        this.scene.remove(child);
+                    }
+                });
+
+                let clothing;
+                
+                if (modelPath.includes('dress')) {
+                    // Платье - конус
+                    const geometry = new THREE.ConeGeometry(0.8, 2, 8);
+                    const material = new THREE.MeshPhongMaterial({ color: 0xff6b6b });
+                    clothing = new THREE.Mesh(geometry, material);
+                } else if (modelPath.includes('hat')) {
+                    // Шляпа - цилиндр
+                    const geometry = new THREE.CylinderGeometry(0.6, 0.8, 0.3, 16);
+                    const material = new THREE.MeshPhongMaterial({ color: 0x4ecdc4 });
+                    clothing = new THREE.Mesh(geometry, material);
+                    clothing.position.y = 1.2;
+                } else {
+                    // Плащ - сфера
+                    const geometry = new THREE.SphereGeometry(1, 16, 16);
+                    const material = new THREE.MeshPhongMaterial({ 
+                        color: 0x45b7d1,
+                        wireframe: true 
+                    });
+                    clothing = new THREE.Mesh(geometry, material);
+                }
+
+                clothing.userData = { isClothing: true };
+                this.scene.add(clothing);
+            }
+
+            // Рассказываем про одежду
+            tellAboutClothing(modelPath) {
+                const clothingName = this.getClothingName(modelPath);
+                const fact = this.generateClothingFact(clothingName);
+                
+                document.getElementById('assistant-text').innerHTML = 
+                    `<strong>${clothingName}</strong><br>${fact}`;
+            }
+
+            // Генерируем факт об одежде
+            generateClothingFact(name) {
+                const facts = {
+                    'Платье XVIII век': '✨ Эпоха роскоши и изящества! Такие платья носили при дворе французских королей. Украшались сложными вышивками и кружевами.',
+                    'Шляпа Викторианская': '🎩 Символ элегантности и статуса. Украшались цветами, перьями и лентами. Носили как женщины, так и мужчины.',
+                    'Плащ Ренессанс': '🧥 Знак благородства и богатства. Часто отделывался дорогими тканями и мехом. Подчеркивал статус владельца.'
+                };
+                
+                return facts[name] || '🎭 Интересный исторический наряд!';
+            }
+
+            // Получаем название одежды из пути к файлу
+            getClothingName(modelPath) {
+                const names = {
+                    'models/dress_18th_century.glb': 'Платье XVIII век',
+                    'models/victorian_hat.glb': 'Шляпа Викторианская', 
+                    'models/renaissance_cloak.glb': 'Плащ Ренессанс'
+                };
+                return names[modelPath] || 'Исторический наряд';
+            }
+
+            // Настраиваем обработчики событий
+            setupEventListeners() {
+                // Кнопки выбора одежды
+                document.querySelectorAll('.item-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const modelPath = btn.getAttribute('data-model');
+                        this.loadClothing(modelPath);
+                    });
+                });
+
+                // Вращение модели мышкой
+                const container = document.getElementById('scene-container');
+                let isDragging = false;
+                let previousMousePosition = { x: 0, y: 0 };
+
+                container.addEventListener('mousedown', (e) => {
+                    isDragging = true;
+                    previousMousePosition = { x: e.clientX, y: e.clientY };
+                });
+
+                document.addEventListener('mousemove', (e) => {
+                    if (!isDragging) return;
+
+                    const deltaMove = {
+                        x: e.clientX - previousMousePosition.x,
+                        y: e.clientY - previousMousePosition.y
+                    };
+
+                    // Вращаем всю сцену
+                    this.scene.rotation.y += deltaMove.x * 0.01;
+                    this.scene.rotation.x += deltaMove.y * 0.01;
+
+                    previousMousePosition = { x: e.clientX, y: e.clientY };
+                });
+
+                document.addEventListener('mouseup', () => {
+                    isDragging = false;
+                });
+
+                // Кнопка голосового помощника
+                document.getElementById('voice-btn').addEventListener('click', () => {
+                    this.activateVoiceAssistant();
+                });
+            }
+
+            // Активируем голосового помощника
+            activateVoiceAssistant() {
+                const textElement = document.getElementById('assistant-text');
+                const text = textElement.textContent || textElement.innerText;
+                this.speakText(text);
+            }
+
+            // Озвучиваем текст
+            speakText(text) {
+                if ('speechSynthesis' in window) {
+                    // Останавливаем предыдущую речь
+                    window.speechSynthesis.cancel();
+                    
+                    const speech = new SpeechSynthesisUtterance();
+                    speech.text = text.replace(/<[^>]*>/g, '');
+                    speech.lang = 'ru-RU';
+                    speech.rate = 0.8;
+                    speech.pitch = 1;
+                    
+                    window.speechSynthesis.speak(speech);
+                } else {
+                    alert('Ваш браузер не поддерживает озвучку текста. Попробуйте Chrome или Edge.');
+                }
+            }
+
+            // Цикл анимации
+            animate() {
+                requestAnimationFrame(() => this.animate());
+                
+                // Медленное автоматическое вращение
+                this.scene.rotation.y += 0.002;
+                
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        // Запускаем приложение когда страница загрузится
+        window.addEventListener('DOMContentLoaded', () => {
+            new FashionMuseum();
+        });
+    </script>
+</body>
+</html>
